@@ -1,0 +1,12 @@
+# Build output: PScreen.exe is published as a release asset, not committed
+PScreen.exe
+.pscreen-build-*/
+*.pdb
+
+# Editors and OS
+.vs/
+.vscode/
+*.suo
+*.user
+Thumbs.db
+desktop.ini
