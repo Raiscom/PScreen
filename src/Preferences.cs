@@ -20,6 +20,18 @@ namespace PScreen
         public bool QuickSave { get; set; }
         public string SaveFolder { get; set; }
         public string Language { get; set; }
+        /// <summary>Colour of arrows, lines, shapes, text and numbers, as #RRGGBB.</summary>
+        public string MarkColor { get; set; }
+        /// <summary>Colour of the highlighter, as #RRGGBB.</summary>
+        public string MarkerColor { get; set; }
+        /// <summary>Index into the size steps of the editor, 0 (thin) to 4 (large).</summary>
+        public int MarkSize { get; set; }
+        /// <summary>The custom colours of the Windows colour dialog, as BGR integers.</summary>
+        public int[] CustomColors { get; set; }
+
+        public const int SizeSteps = 5;
+        public static readonly System.Drawing.Color DefaultMark = System.Drawing.Color.FromArgb(207, 74, 49);
+        public static readonly System.Drawing.Color DefaultMarker = System.Drawing.Color.FromArgb(255, 204, 21);
 
         public Preferences()
         {
@@ -33,6 +45,30 @@ namespace PScreen
             QuickSave = false;
             SaveFolder = DefaultSaveFolder;
             Language = "auto";
+            MarkColor = ColorText(DefaultMark);
+            MarkerColor = ColorText(DefaultMarker);
+            MarkSize = 1;
+        }
+
+        public static string ColorText(System.Drawing.Color color)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B);
+        }
+
+        public static System.Drawing.Color ParseColor(string text, System.Drawing.Color fallback)
+        {
+            int rgb;
+            if (text != null && text.Length == 7 && text[0] == '#' &&
+                int.TryParse(text.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
+                return System.Drawing.Color.FromArgb((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+            return fallback;
+        }
+
+        /// <summary>Copies the editor's remembered colours and size, which the settings window does not edit.</summary>
+        public void TakeStyle(Preferences from)
+        {
+            MarkColor = from.MarkColor; MarkerColor = from.MarkerColor;
+            MarkSize = from.MarkSize; CustomColors = from.CustomColors;
         }
 
         public static string FilePath
@@ -70,6 +106,9 @@ namespace PScreen
                     value.JpegCompression = Math.Max(0, Math.Min(100, value.JpegCompression));
                     if (string.IsNullOrWhiteSpace(value.SaveFolder)) value.SaveFolder = DefaultSaveFolder;
                     if (value.Language != "ru" && value.Language != "en") value.Language = "auto";
+                    value.MarkColor = ColorText(ParseColor(value.MarkColor, DefaultMark));
+                    value.MarkerColor = ColorText(ParseColor(value.MarkerColor, DefaultMarker));
+                    value.MarkSize = Math.Max(0, Math.Min(SizeSteps - 1, value.MarkSize));
                     if (value.ValidationError() != null)
                     {
                         // Keep the safe parts of a damaged file, reset only the shortcuts.
@@ -188,13 +227,36 @@ namespace PScreen
     internal static class Startup
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        // Explorer keeps the on/off switch of Task Manager's "Startup apps" here.
+        const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        public const string Argument = "/autostart";
+
+        /// <summary>The path in a Run command such as "C:\Tools\PScreen.exe" /autostart.</summary>
+        public static string CommandPath(string command)
+        {
+            command = (command ?? "").Trim();
+            if (command.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int end = command.IndexOf('"', 1);
+                return end > 0 ? command.Substring(1, end - 1) : command.Trim('"');
+            }
+            int space = command.IndexOf(" /", StringComparison.Ordinal);
+            return space > 0 ? command.Substring(0, space) : command;
+        }
+
         public static bool Enabled
         {
             get
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
-                    return key != null && string.Equals((key.GetValue("PScreen") as string ?? "").Trim('"'),
-                        Application.ExecutablePath, StringComparison.OrdinalIgnoreCase);
+                    if (key == null || !string.Equals(CommandPath(key.GetValue("PScreen") as string),
+                        Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) return false;
+                // An odd first byte means the entry was switched off in Task Manager or Settings.
+                using (var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+                {
+                    var state = approved == null ? null : approved.GetValue("PScreen") as byte[];
+                    return state == null || state.Length == 0 || (state[0] & 1) == 0;
+                }
             }
         }
 
@@ -202,8 +264,14 @@ namespace PScreen
         {
             using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (enabled) key.SetValue("PScreen", "\"" + Application.ExecutablePath + "\"", RegistryValueKind.String);
+                if (enabled) key.SetValue("PScreen", "\"" + Application.ExecutablePath + "\" " + Argument, RegistryValueKind.String);
                 else key.DeleteValue("PScreen", false);
+            }
+            using (var approved = Registry.CurrentUser.CreateSubKey(ApprovedKey))
+            {
+                // Mark the entry as switched on, the same way Task Manager does.
+                if (enabled) approved.SetValue("PScreen", new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+                else approved.DeleteValue("PScreen", false);
             }
         }
     }

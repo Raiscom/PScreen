@@ -12,7 +12,7 @@
 - **Весь экран одним действием.** Двойной щелчок или Ctrl+A (сочетание можно поменять) выделяют монитор целиком.
 - **Точная рамка.** Над выделением видны размеры в пикселях. Края и углы можно тянуть, а всю рамку — двигать мышью с Ctrl или стрелками на клавиатуре, даже после того, как вы нанесли пометки.
 - **Несколько мониторов и HiDPI.** Работает на любом подключённом экране, с разным масштабом на разных мониторах (Per-Monitor DPI v2).
-- **Разметка прямо на снимке:** стрелка, линия, прямоугольник, овал, текст, нумерованные шаги, маркер, пикселизация и чёрная плашка для личных данных. С Shift линии идут ровно под 45°, а фигуры становятся квадратами и кругами.
+- **Разметка прямо на снимке:** стрелка, линия, прямоугольник, овал, текст, нумерованные шаги, маркер, пикселизация и чёрная плашка для личных данных. С Shift линии идут ровно под 45°, а фигуры становятся квадратами и кругами. Толщину линий и размер текста меняют кнопка на панели, клавиши [ и ] или колесо мыши. Цвет и размер запоминаются для следующих снимков.
 - **Отмена и повтор** — Ctrl+Z и Ctrl+Y. Инструменты выбираются одной клавишей: A, L, R, O, T, N, H, P, B.
 - **Копирование и сохранение.** Ctrl+C кладёт готовую картинку в буфер и возвращает фокус в окно, из которого вы начали снимок. Ctrl+S сохраняет PNG или JPEG через диалог или сразу в выбранную папку.
 - **Настраиваемое сжатие.** Для PNG ползунок 0–100 % меняет только степень упаковки, пиксели сохраняются точно. Для JPEG он задаёт баланс между размером и качеством.
@@ -61,6 +61,7 @@
 | Сохранить снимок | Ctrl+S | да |
 | Отменить / вернуть пометку | Ctrl+Z / Ctrl+Y | нет |
 | Ровная линия, квадрат, круг | Shift при рисовании | нет |
+| Толщина линий и размер текста | [ и ], колесо мыши | нет |
 | Переместить рамку | Ctrl + перетаскивание, стрелки (Shift — шаг 10 px) | нет |
 | Изменить размер рамки | Ctrl+стрелки | нет |
 | Закрыть снимок | Esc | нет |
@@ -89,7 +90,7 @@
 
 **Как сохранять серию снимков без диалога?** В «Настройки → Общие» включите «Сохранять без диалога» и выберите папку. «Сохранить» будет сразу записывать файл с датой и временем в имени, а щелчок по уведомлению откроет папку.
 
-**Где хранятся настройки?** В файле `%LOCALAPPDATA%\PScreen\settings.xml`. Автозагрузка включается через раздел реестра `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` только для вашей учётной записи. Права администратора не нужны.
+**Где хранятся настройки?** В файле `%LOCALAPPDATA%\PScreen\settings.xml`. Автозагрузка включается через раздел реестра `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` только для вашей учётной записи. Права администратора не нужны. Рядом лежит короткий журнал `pscreen.log`: в нём только время запусков, выхода и ошибки. По нему видно, запускался ли PScreen вместе с Windows.
 
 **Как полностью закрыть программу?** Щёлкните по значку в трее и выберите «Выйти из PScreen». Крестик окна настроек только прячет окно. Повторный запуск `PScreen.exe` открывает настройки уже работающей копии.
 
@@ -132,7 +133,7 @@ PScreen is a lightweight screenshot tool for Windows. Press Print Screen, select
 
 ![PScreen editor in English](docs/screenshots/editor-en.png)
 
-- **Tools:** arrow (A), line (L), rectangle (R), oval (O), text (T), numbered steps (N), highlighter (H), pixelate (P) and a solid redaction box (B).
+- **Tools:** arrow (A), line (L), rectangle (R), oval (O), text (T), numbered steps (N), highlighter (H), pixelate (P) and a solid redaction box (B). The size button, the [ and ] keys or the mouse wheel change the line width and text size; colors and size are remembered.
 - **Editing:** double-click or Ctrl+A to select the whole monitor, Ctrl+Z / Ctrl+Y to undo and redo, Shift for straight lines, squares and circles, Ctrl+drag or the arrow keys to move the frame, Ctrl+arrows to resize it.
 - **Output:** Ctrl+C copies the image and returns focus to your previous window; Ctrl+S saves PNG or JPEG through a dialog or straight into a chosen folder.
 - **First run:** a welcome screen shows the three steps to a first screenshot and lets you turn on start with Windows.

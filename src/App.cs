@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("PScreen")]
 [assembly: System.Reflection.AssemblyProduct("PScreen")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
 [assembly: System.Reflection.AssemblyCompany("Raiscom")]
 
 namespace PScreen
@@ -20,13 +20,17 @@ namespace PScreen
         [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            bool autostart = Array.Exists(args, a => string.Equals(a, Startup.Argument, StringComparison.OrdinalIgnoreCase));
             bool first;
             using (var single = new Mutex(true, InstanceName, out first))
             {
+                Log.Write((first ? "start " : "already running, ") + Application.ProductVersion + (autostart ? " at sign-in" : "") + " from " + Application.ExecutablePath);
                 if (!first)
                 {
+                    // Started with Windows while a copy is already running: stay quiet.
+                    if (autostart) return;
                     // PScreen is already running: ask that copy to show its settings window.
                     try
                     {
@@ -40,13 +44,48 @@ namespace PScreen
                     catch (UnauthorizedAccessException) { }
                     return;
                 }
+                AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) { Log.Write("crash: " + e.ExceptionObject); };
+                Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
+                {
+                    Log.Write("error: " + e.Exception);
+                    MessageBox.Show(e.Exception.Message, "PScreen", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                };
                 using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + ".Show"))
                 {
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                     using (var app = new TrayApp(signal)) Application.Run(app);
                 }
+                Log.Write("exit");
             }
+        }
+    }
+
+    /// <summary>A short diagnostic log in %LOCALAPPDATA%\PScreen\pscreen.log: starts, exits and errors only.</summary>
+    internal static class Log
+    {
+        public static string FilePath
+        {
+            get { return Path.Combine(Path.GetDirectoryName(Preferences.FilePath), "pscreen.log"); }
+        }
+
+        public static void Write(string line)
+        {
+            try
+            {
+                string path = FilePath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 256 * 1024)
+                {
+                    // Keep the newer half when the file grows too large.
+                    string text = File.ReadAllText(path);
+                    int cut = text.IndexOf('\n', text.Length / 2);
+                    File.WriteAllText(path, cut > 0 ? text.Substring(cut + 1) : "");
+                }
+                File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "  " + line + Environment.NewLine);
+            }
+            catch (Exception) { }
         }
     }
 
@@ -129,6 +168,9 @@ namespace PScreen
                 else StartCapture();
             };
             captureDelay.Tick += delegate { captureDelay.Stop(); StartCapture(); };
+            // Bring an existing start-with-Windows entry up to date (argument and Task Manager approval).
+            try { if (Startup.Enabled) Startup.Set(true); }
+            catch (Exception ex) { Log.Write("startup entry: " + ex.Message); }
             hotkey.Use(hotkey.Reserve(prefs.Capture));
             if (firstRun) ui.Post(delegate { ShowWelcome(); }, null);
             else if (!hotkey.Active) tray.ShowBalloonTip(6000, "PScreen", BusyKeyMessage(), ToolTipIcon.Info);
@@ -211,6 +253,7 @@ namespace PScreen
             string error = next.ValidationError();
             L.English = english;
             if (error != null) return error;
+            next.TakeStyle(prefs);
             bool needKey = next.Capture != prefs.Capture || !hotkey.Active;
             int reserved = needKey ? hotkey.Reserve(next.Capture) : 0;
             if (needKey && reserved == 0 && next.Capture != prefs.Capture)
@@ -257,7 +300,7 @@ namespace PScreen
                         using (Graphics g = Graphics.FromImage(frame))
                             g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
                         editors.Add(new CaptureWindow(bounds, frame, prefs, PickDisplay, FinishCapture)
-                            { EditSettings = EditCaptureSettings, Saved = QuickSaved });
+                            { EditSettings = EditCaptureSettings, Saved = QuickSaved, MarkStyleChanged = StoreStyle });
                     }
                     catch { frame.Dispose(); throw; }
                 }
@@ -287,6 +330,13 @@ namespace PScreen
             if (string.IsNullOrEmpty(lastSaved) || !System.IO.File.Exists(lastSaved)) return;
             try { Process.Start("explorer.exe", "/select,\"" + lastSaved + "\""); }
             catch (System.ComponentModel.Win32Exception) { }
+        }
+
+        // Colours and mark size chosen in the editor are kept for the next screenshot.
+        void StoreStyle()
+        {
+            try { prefs.Store(Preferences.FilePath); }
+            catch (Exception ex) { Log.Write("saving the mark style: " + ex.Message); }
         }
 
         void PickDisplay(CaptureWindow selected)

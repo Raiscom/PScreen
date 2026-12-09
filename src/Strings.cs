@@ -65,6 +65,12 @@ namespace PScreen
             { "Print Screen сейчас открывает «Ножницы» Windows. Отключите это в «Параметры → Специальные возможности → Клавиатура» или назначьте для захвата другое сочетание.",
               "Print Screen currently opens the Windows Snipping Tool. Turn that off in Settings → Accessibility → Keyboard or assign another combination for capture." },
 
+            // Mark size and the text editor
+            { "Размер пометок и текста", "Mark and text size" },
+            { "[ и ], колесо мыши", "[ and ], mouse wheel" },
+            { "[ ], колесо мыши", "[ ], mouse wheel" },
+            { "Толщина линий и размер текста", "Line width and text size" },
+
             // Whole screen, defaults and the welcome page
             { "Выделить весь экран мышью", "Select the whole screen with the mouse" },
             { "Стрелки, Ctrl+стрелки", "Arrows, Ctrl+arrows" },
@@ -104,8 +110,8 @@ namespace PScreen
             { "Нажмите {0}. Зажмите левую кнопку мыши на нужном мониторе, протяните рамку и отпустите кнопку. Снаружи изображение потемнеет, а рядом с рамкой появятся инструменты.",
               "Press {0}. Hold the left mouse button on the monitor you need, drag a frame and release the button. The area outside dims and the tools appear next to the frame." },
             { "2. Укажите на деталь", "2. Point at the detail" },
-            { "Стрелка уже выбрана. Зажмите левую кнопку у начала стрелки и отпустите её на нужной кнопке или строке. Для пояснения выберите «Текст», щёлкните рядом, введите подпись и нажмите Enter.",
-              "The arrow is already selected. Press the left button where the arrow starts and release it on the button or line you mean. To add a note, choose Text, click nearby, type a caption and press Enter." },
+            { "Стрелка уже выбрана. Зажмите левую кнопку у начала стрелки и отпустите её на нужной кнопке или строке. Для пояснения выберите «Текст», щёлкните там, где должна начаться подпись, введите её и нажмите Enter. Текст сразу появляется на снимке в выбранном цвете и размере.",
+              "The arrow is already selected. Press the left button where the arrow starts and release it on the button or line you mean. To add a note, choose Text, click where the caption should start, type it and press Enter. The text appears on the screenshot right away in the chosen color and size." },
             { "3. Вставьте результат в сообщение", "3. Paste the result into a message" },
             { "Нажмите {0} или кнопку «Копировать». Когда панель закроется, поставьте курсор в поле сообщения и нажмите Ctrl+V. Проверьте снимок перед отправкой.",
               "Press {0} or the Copy button. When the panel closes, put the cursor in the message box and press Ctrl+V. Check the screenshot before you send it." },
@@ -135,8 +141,8 @@ namespace PScreen
             { "Протяните маркер по строке. Текст останется виден под полупрозрачной заливкой. Пикселизация превращает фрагмент в крупные квадраты: так удобно приглушить лицо или фон. Пароли, номера карт и другие секреты закрывайте инструментом «Скрыть область»: в скопированном изображении и файле эта область будет залита чёрным, а мелкий текст под пикселизацией иногда удаётся разобрать.",
               "Drag the highlighter along a line; the text stays readable under the translucent fill. Pixelate turns an area into large squares, which works well for faces or backgrounds. Cover passwords, card numbers and other secrets with the solid box: in the copied image and the file that area is plain black, while small pixelated text can sometimes still be read." },
             { "Изменить цвет и исправить ошибку", "Changing the color and fixing mistakes" },
-            { "Нажмите цветной кружок до нанесения следующей пометки. У маркера свой цвет. Чтобы убрать последний штрих, фигуру или подпись, нажмите Ctrl+Z либо изогнутую стрелку внизу панели. Ctrl+Y возвращает отменённое.",
-              "Click the colored circle before drawing the next mark. The highlighter has its own color. To remove the last stroke, shape or caption, press Ctrl+Z or the curved arrow at the bottom of the panel. Ctrl+Y brings it back." },
+            { "Нажмите цветной кружок, чтобы выбрать цвет. У маркера свой цвет. Кнопка с точкой под кружком, клавиши [ и ] или колесо мыши меняют толщину линий и размер текста. PScreen запоминает цвета и размер для следующих снимков. Чтобы убрать последний штрих, фигуру или подпись, нажмите Ctrl+Z либо изогнутую стрелку внизу панели. Ctrl+Y возвращает отменённое.",
+              "Click the colored circle to choose a color. The highlighter has its own color. The dot button below the circle, the [ and ] keys or the mouse wheel change the line width and text size. PScreen remembers the colors and size for the next screenshots. To remove the last stroke, shape or caption, press Ctrl+Z or the curved arrow at the bottom of the panel. Ctrl+Y brings it back." },
             { "Выбор инструмента с клавиатуры", "Choosing tools from the keyboard" },
             { "A — стрелка, L — линия, R — прямоугольник, O — овал, T — текст, N — метка с номером, H — маркер, P — пикселизация, B — чёрная плашка. Клавиши работают при любой раскладке.",
               "A — arrow, L — line, R — rectangle, O — oval, T — text, N — numbered step, H — highlighter, P — pixelate, B — black box. The keys work with any keyboard layout." },

@@ -27,13 +27,18 @@ namespace PScreen
         readonly ToolTip tips = new ToolTip { InitialDelay=350, ReshowDelay=100 };
         readonly Dictionary<Tool,ToolButton> buttons = new Dictionary<Tool,ToolButton>();
         Rectangle selection, startRect;
-        Point anchor, textAnchor;
+        Point anchor, textClick;
         Tool tool = Tool.Arrow;
-        Color ink = Color.FromArgb(207,74,49);
-        Color markerInk = Color.FromArgb(255,204,21);
+        Color ink, markerInk;
+        int sizeLevel;
+        // Mark size steps: line width in pixels at 100 % scale. Text is six times as tall.
+        static readonly float[] SizeSteps = { 2f, 3f, 4.5f, 6f, 8f };
+        internal Action MarkStyleChanged { get; set; }
+        readonly Bitmap shaded;   // The frozen frame under the dark veil, shown outside the selection.
+        Rectangle painted;        // The frame, handles and size badge as the last paint showed them.
+        Font badgeFont;
         Mark drawing;
         TextBox input;
-        Font inputFont;
         int edges;
         bool selecting, moving, picked, sized, inDialog;
         float scale=1;
@@ -42,6 +47,18 @@ namespace PScreen
         internal CaptureWindow(Rectangle bounds, Bitmap image, Preferences options, Action<CaptureWindow> choose, Action complete)
         {
             frame=image; displayBounds=bounds; prefs=options; chooseMonitor=choose; finish=complete;
+            ink=Preferences.ParseColor(prefs.MarkColor,Preferences.DefaultMark);
+            markerInk=Preferences.ParseColor(prefs.MarkerColor,Preferences.DefaultMarker);
+            sizeLevel=Math.Max(0,Math.Min(SizeSteps.Length-1,prefs.MarkSize));
+            // Dim the frame once. Repainting then only copies pixels instead of blending the whole screen.
+            shaded=new Bitmap(frame.Width,frame.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using(var g=Graphics.FromImage(shaded))
+            using(var veil=new SolidBrush(Color.FromArgb(116,17,20,34)))
+            {
+                var all=new Rectangle(Point.Empty,frame.Size);
+                g.DrawImage(frame,all,all,GraphicsUnit.Pixel);
+                g.FillRectangle(veil,all);
+            }
             AutoScaleMode=AutoScaleMode.None; FormBorderStyle=FormBorderStyle.None;
             StartPosition=FormStartPosition.Manual; Bounds=bounds; ShowInTaskbar=false; TopMost=true;
             DoubleBuffered=true; KeyPreview=true; Cursor=Cursors.Cross; Text=L.T("PScreen — Захват области");
@@ -50,7 +67,7 @@ namespace PScreen
             Add(tools,Tool.Oval,"Овал"); Add(tools,Tool.Text,"Текст"); Add(tools,Tool.Number,"Нумерованная метка");
             Add(tools,Tool.Highlight,"Маркер"); Add(tools,Tool.Pixelate,"Пикселизация");
             Add(tools,Tool.Cover,"Скрыть область сплошной заливкой");
-            Add(tools,Tool.Color,"Цвет пометок"); Add(tools,Tool.Undo,"Отменить пометку");
+            Add(tools,Tool.Color,"Цвет пометок"); Add(tools,Tool.Size,"Размер пометок и текста"); Add(tools,Tool.Undo,"Отменить пометку");
             Add(tools,Tool.Redo,"Вернуть пометку");
             Add(actions,Tool.Menu,"Меню PScreen"); Add(actions,Tool.Copy,"Копировать"); Add(actions,Tool.Save,"Сохранить");
             Add(actions,Tool.Close,"Закрыть снимок");
@@ -73,7 +90,7 @@ namespace PScreen
             foreach(var pair in ToolKeys) Tip(pair.Value,pair.Key.ToString());
             Tip(Tool.Undo,"Ctrl+Z"); Tip(Tool.Redo,"Ctrl+Y"); Tip(Tool.Close,"Esc");
             Tip(Tool.Copy,Preferences.KeyName(prefs.Copy)); Tip(Tool.Save,Preferences.KeyName(prefs.Save));
-            Tip(Tool.Color,null); Tip(Tool.Menu,null);
+            Tip(Tool.Color,null); Tip(Tool.Menu,null); Tip(Tool.Size,L.T("[ и ], колесо мыши"));
             buttons[Tool.Copy].Shortcut=Preferences.KeyName(prefs.Copy);
         }
 
@@ -90,8 +107,9 @@ namespace PScreen
             try { scale=Math.Max(1f,GetDpiForWindow(Handle)/96f); }
             catch(EntryPointNotFoundException) { using(var g=CreateGraphics()) scale=Math.Max(1f,g.DpiX/96f); }
             // Keep every button on-screen even on compact displays at a large UI scale.
-            scale=Math.Min(scale, Math.Min(ClientSize.Height/480f,ClientSize.Width/480f));
+            scale=Math.Min(scale, Math.Min(ClientSize.Height/510f,ClientSize.Width/510f));
             scale=Math.Max(.6f,scale);
+            if(badgeFont!=null) { badgeFont.Dispose(); badgeFont=null; }
             SizeBars(); sized=true;
         }
 
@@ -101,7 +119,7 @@ namespace PScreen
         {
             int pad=Px(5), gap=Px(2), h=Px(34);
             int y=pad;
-            foreach(Tool kind in new[]{Tool.Arrow,Tool.Line,Tool.Box,Tool.Oval,Tool.Text,Tool.Number,Tool.Highlight,Tool.Pixelate,Tool.Cover,Tool.Color,Tool.Undo,Tool.Redo})
+            foreach(Tool kind in new[]{Tool.Arrow,Tool.Line,Tool.Box,Tool.Oval,Tool.Text,Tool.Number,Tool.Highlight,Tool.Pixelate,Tool.Cover,Tool.Color,Tool.Size,Tool.Undo,Tool.Redo})
             {
                 if(kind==Tool.Color) { tools.SeparatorAt=y+Px(1); y+=Px(5); }
                 buttons[kind].SetBounds(pad,y,h,h);
@@ -150,8 +168,16 @@ namespace PScreen
 
         bool Busy { get { return selecting || moving || edges!=0 || drawing!=null; } }
 
+        // The bars' shadows are painted by this window, so the areas around them need repainting.
+        void InvalidateBars()
+        {
+            foreach(Control bar in new Control[]{tools,actions})
+                if(bar.Visible) { var r=bar.Bounds; r.Inflate(Px(8),Px(10)); Invalidate(r); }
+        }
+
         void PlaceBars()
         {
+            InvalidateBars();
             if(!sized || selection.IsEmpty || Busy) { tools.Hide(); actions.Hide(); return; }
             int gap=Px(8);
             int x=selection.Right-actions.Width, y=selection.Bottom-tools.Height;
@@ -162,35 +188,42 @@ namespace PScreen
                 new Point(selection.Right-tools.Width-gap,selection.Top+gap),new Point(0,0),new Point(ClientSize.Width-tools.Width,0)},a);
             actions.Location=a.Location; tools.Location=t.Location;
             tools.Show(); actions.Show();
+            InvalidateBars();
         }
 
         void UpdateButtons()
         {
             foreach(var pair in buttons)
             {
-                pair.Value.Chosen=pair.Key==tool; pair.Value.Ink=CurrentInk; pair.Value.Invalidate();
+                pair.Value.Chosen=pair.Key==tool; pair.Value.Ink=CurrentInk; pair.Value.Level=sizeLevel; pair.Value.Invalidate();
             }
             buttons[Tool.Undo].Enabled=marks.Count>0;
             buttons[Tool.Redo].Enabled=undone.Count>0;
             buttons[Tool.Color].Enabled=tool!=Tool.Cover && tool!=Tool.Pixelate;
+            buttons[Tool.Size].Enabled=tool!=Tool.Cover && tool!=Tool.Highlight;
         }
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g=e.Graphics;
-            g.DrawImageUnscaled(frame,Point.Empty);
-            using (var shade=new SolidBrush(Color.FromArgb(116,17,20,34)))
-            using (var outside=new Region(ClientRectangle))
-            {
-                if(selection.Width>0 && selection.Height>0) outside.Exclude(selection);
-                g.FillRegion(shade,outside);
-            }
+            // Only the invalidated part is redrawn: the dimmed frame, then the bright selection over it.
+            Rectangle clip=Rectangle.Intersect(e.ClipRectangle,new Rectangle(Point.Empty,frame.Size));
+            var plain=g.Save();
+            g.CompositingMode=CompositingMode.SourceCopy;
+            g.InterpolationMode=InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            if(clip.Width>0 && clip.Height>0) g.DrawImage(shaded,clip,clip,GraphicsUnit.Pixel);
+            Rectangle lit=Rectangle.Intersect(clip,selection);
+            if(lit.Width>0 && lit.Height>0) g.DrawImage(frame,lit,lit,GraphicsUnit.Pixel);
+            g.Restore(plain);
+            painted=Visual();
             if(selection.Width<1 || selection.Height<1) return;
             var state=g.Save();
-            g.SetClip(selection); g.SmoothingMode=SmoothingMode.AntiAlias;
+            g.SetClip(selection,CombineMode.Intersect); g.SmoothingMode=SmoothingMode.AntiAlias;
             foreach(var m in marks) m.Draw(g);
             if(drawing!=null) drawing.Draw(g);
+            if(input!=null) DrawPendingText(g);
             g.Restore(state);
             DrawFrame(g);
             if(tools.Visible) DrawShadow(g,tools.Bounds);
@@ -229,15 +262,38 @@ namespace PScreen
                     }
                 }
             }
-            string text=selection.Width+" × "+selection.Height+" px";
-            using(var font=new Font("Segoe UI",Px(12),FontStyle.Regular,GraphicsUnit.Pixel))
-            {
-                Size s=TextRenderer.MeasureText(text,font);
-                var badge=Fit(new Point(selection.Left,selection.Top>=s.Height+Px(12) ? selection.Top-s.Height-Px(10) : selection.Top+Px(5)),
-                    new Size(s.Width+Px(10),s.Height+Px(5)));
-                using(var path=Ui.Round(badge,Px(5))) using(var fill=new SolidBrush(Ui.Panel)) g.FillPath(fill,path);
-                TextRenderer.DrawText(g,text,font,badge,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-            }
+            var badge=BadgeBounds();
+            using(var path=Ui.Round(badge,Px(5))) using(var fill=new SolidBrush(Ui.Panel)) g.FillPath(fill,path);
+            TextRenderer.DrawText(g,BadgeText(),BadgeFont(),badge,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+        }
+
+        string BadgeText() { return selection.Width+" × "+selection.Height+" px"; }
+        Font BadgeFont()
+        {
+            if(badgeFont==null) badgeFont=new Font("Segoe UI",Px(12),FontStyle.Regular,GraphicsUnit.Pixel);
+            return badgeFont;
+        }
+        Rectangle BadgeBounds()
+        {
+            Size s=TextRenderer.MeasureText(BadgeText(),BadgeFont());
+            return Fit(new Point(selection.Left,selection.Top>=s.Height+Px(12) ? selection.Top-s.Height-Px(10) : selection.Top+Px(5)),
+                new Size(s.Width+Px(10),s.Height+Px(5)));
+        }
+
+        // The part of the window the selection decorates: the frame with its handles and the size badge.
+        Rectangle Visual()
+        {
+            if(selection.Width<1 || selection.Height<1) return Rectangle.Empty;
+            var r=selection; r.Inflate(Px(8),Px(8));
+            return Rectangle.Union(r,BadgeBounds());
+        }
+
+        // Repaint what the last paint showed and what the selection covers now, not the whole screen.
+        void InvalidateFrame()
+        {
+            Rectangle now=Visual();
+            if(painted.IsEmpty) { if(!now.IsEmpty) Invalidate(now); }
+            else Invalidate(now.IsEmpty ? painted : Rectangle.Union(painted,now));
         }
 
         int HitEdges(Point p)
@@ -296,7 +352,8 @@ namespace PScreen
         }
 
         Color CurrentInk { get { return tool==Tool.Cover ? Color.Black : tool==Tool.Highlight ? markerInk : ink; } }
-        Mark NewMark(Point p) { return new Mark { Tool=tool,A=p,B=p,Ink=CurrentInk,Size=3*scale,Source=frame }; }
+        float MarkSize { get { return SizeSteps[sizeLevel]*scale; } }
+        Mark NewMark(Point p) { return new Mark { Tool=tool,A=p,B=p,Ink=CurrentInk,Size=MarkSize,Source=frame }; }
         void AddMark(Mark mark) { marks.Add(mark); undone.Clear(); }
 
         void Drag(Point location)
@@ -355,7 +412,7 @@ namespace PScreen
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if(Busy) { Drag(e.Location); Invalidate(); return; }
+            if(Busy) { Drag(e.Location); InvalidateFrame(); return; }
             UpdateCursor(e.Location);
         }
 
@@ -375,7 +432,7 @@ namespace PScreen
         {
             if(code!=Keys.ControlKey && code!=Keys.ShiftKey) return;
             Point p=PointToClient(Cursor.Position);
-            if(drawing!=null) { Drag(p); Invalidate(); }
+            if(drawing!=null) { Drag(p); InvalidateFrame(); }
             else if(!Busy) UpdateCursor(p);
         }
 
@@ -421,24 +478,83 @@ namespace PScreen
 
         void BeginText(Point p)
         {
-            inputFont=new Font("Segoe UI",18*scale,FontStyle.Regular,GraphicsUnit.Pixel);
-            input=new TextBox { Font=inputFont, BorderStyle=BorderStyle.FixedSingle, ForeColor=ink, BackColor=Color.White,
-                AccessibleName=L.T("Текст пометки"), AutoSize=false };
-            int left=Clamp(p.X,selection.Left,Math.Max(selection.Left,selection.Right-Px(50)));
-            int top=Clamp(p.Y,selection.Top,Math.Max(selection.Top,selection.Bottom-Px(28)));
-            textAnchor=new Point(left,top);
-            input.SetBounds(left,top,Math.Max(1,Math.Min(Px(300),selection.Right-left)),Px(28));
-            Controls.Add(input); input.BringToFront(); input.Focus();
+            // The text box only receives the typing and stays out of sight. The text itself is drawn
+            // in place with the same font, colour and size it will have in the screenshot.
+            textClick=p;
+            input=new TextBox { BorderStyle=BorderStyle.None, AccessibleName=L.T("Текст пометки"),
+                Location=new Point(-4000,-4000), Size=new Size(400,40) };
+            input.TextChanged+=delegate { InvalidateFrame(); };
+            input.KeyUp+=delegate { InvalidateFrame(); };
+            input.MouseWheel+=delegate(object sender,MouseEventArgs e) { if(e.Delta!=0) SetSize(sizeLevel+(e.Delta>0 ? 1 : -1)); };
+            Controls.Add(input); input.Focus();
+            InvalidateFrame();
+        }
+
+        // The click marks the middle of the first line; the text never leaves the selection vertically.
+        Point TextAnchor()
+        {
+            int height;
+            using(var font=Mark.TextFont(MarkSize)) height=font.Height;
+            return new Point(Clamp(textClick.X,selection.Left,selection.Right-1),
+                Clamp(textClick.Y-height/2,selection.Top,selection.Bottom-height));
+        }
+
+        void DrawPendingText(Graphics g)
+        {
+            Point a=TextAnchor();
+            string text=input.Text;
+            new Mark{Tool=Tool.Text,A=a,B=a,Caption=text,Size=MarkSize,Ink=ink}.Draw(g);
+            using(var font=Mark.TextFont(MarkSize))
+            using(var fmt=(StringFormat)StringFormat.GenericTypographic.Clone())
+            {
+                fmt.FormatFlags|=StringFormatFlags.MeasureTrailingSpaces;
+                float height=font.GetHeight(g);
+                int caretAt=Math.Max(0,Math.Min(text.Length,input.SelectionStart));
+                float caretX=a.X+(caretAt==0 ? 0 : g.MeasureString(text.Substring(0,caretAt),font,PointF.Empty,fmt).Width);
+                float width=Math.Max(height*.6f,text.Length==0 ? 0 : g.MeasureString(text,font,PointF.Empty,fmt).Width);
+                var box=new RectangleF(a.X-Px(5),a.Y-Px(3),width+Px(10),height+Px(6));
+                using(var dark=new Pen(Color.FromArgb(150,20,18,30)))
+                using(var light=new Pen(Color.FromArgb(235,255,255,255)) { DashStyle=DashStyle.Dash })
+                {
+                    g.DrawRectangle(dark,box.X,box.Y,box.Width,box.Height);
+                    g.DrawRectangle(light,box.X,box.Y,box.Width,box.Height);
+                }
+                using(var caret=new Pen(ink,Math.Max(1.5f,MarkSize*.45f)))
+                    g.DrawLine(caret,caretX+1,a.Y+height*.08f,caretX+1,a.Y+height*.95f);
+            }
         }
 
         void CommitText(bool keep)
         {
             if(input==null) return;
-            string value=input.Text; var box=input; input=null;
-            Controls.Remove(box); box.Dispose(); inputFont.Dispose(); inputFont=null;
+            string value=input.Text; Point a=TextAnchor(); var box=input; input=null;
+            Controls.Remove(box); box.Dispose();
             if(keep && !string.IsNullOrWhiteSpace(value))
-                AddMark(new Mark{Tool=Tool.Text,A=textAnchor,B=textAnchor,Caption=value,Size=3*scale,Ink=ink});
+                AddMark(new Mark{Tool=Tool.Text,A=a,B=a,Caption=value,Size=MarkSize,Ink=ink});
             UpdateButtons(); Invalidate();
+        }
+
+        void SetSize(int level)
+        {
+            level=Math.Max(0,Math.Min(SizeSteps.Length-1,level));
+            if(level==sizeLevel) return;
+            sizeLevel=level;
+            if(drawing!=null) drawing.Size=MarkSize;
+            RememberStyle(); UpdateButtons(); Invalidate();
+        }
+
+        // Colours and size carry over to the next screenshot.
+        void RememberStyle()
+        {
+            prefs.MarkColor=Preferences.ColorText(ink); prefs.MarkerColor=Preferences.ColorText(markerInk);
+            prefs.MarkSize=sizeLevel;
+            if(MarkStyleChanged!=null) MarkStyleChanged();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if(!inDialog && e.Delta!=0) SetSize(sizeLevel+(e.Delta>0 ? 1 : -1));
         }
 
         void RunTool(Tool kind)
@@ -450,8 +566,9 @@ namespace PScreen
                 startMenu.Show(button,new Point(0,button.Height));
                 return;
             }
-            bool pending=kind!=Tool.Close;
-            CommitText(pending);
+            // Colour and size also apply to the text being typed, so they keep it open.
+            bool style=kind==Tool.Color || kind==Tool.Size;
+            if(!style) CommitText(kind!=Tool.Close);
             if(kind==Tool.Close) { finish(); return; }
             if(selection.Width<1 || selection.Height<1) return;
             if(kind==Tool.Copy || kind==Tool.Save) { Export(kind==Tool.Save); return; }
@@ -469,10 +586,22 @@ namespace PScreen
                 try
                 {
                     using(var picker=new ColorDialog{Color=CurrentInk,FullOpen=true})
+                    {
+                        if(prefs.CustomColors!=null) picker.CustomColors=prefs.CustomColors;
                         if(picker.ShowDialog(this)==DialogResult.OK)
-                        { if(tool==Tool.Highlight) markerInk=picker.Color; else ink=picker.Color; }
+                        {
+                            if(tool==Tool.Highlight) markerInk=picker.Color; else ink=picker.Color;
+                            prefs.CustomColors=picker.CustomColors;
+                            RememberStyle();
+                        }
+                    }
                 }
-                finally { inDialog=false; }
+                finally { inDialog=false; if(input!=null) input.Focus(); }
+            }
+            else if(kind==Tool.Size)
+            {
+                SetSize((sizeLevel+1)%SizeSteps.Length);
+                if(input!=null) input.Focus();
             }
             else tool=kind;
             UpdateButtons(); Invalidate();
@@ -623,6 +752,8 @@ namespace PScreen
             }
             Tool chosen;
             if(ToolKeys.TryGetValue(key,out chosen)) { RunTool(chosen); return true; }
+            if(key==Keys.OemOpenBrackets) { SetSize(sizeLevel-1); return true; }
+            if(key==Keys.OemCloseBrackets) { SetSize(sizeLevel+1); return true; }
             return base.ProcessCmdKey(ref msg,key);
         }
 
@@ -634,7 +765,7 @@ namespace PScreen
         }
         protected override void Dispose(bool disposing)
         {
-            if(disposing) { startMenu.Dispose(); tips.Dispose(); if(inputFont!=null) inputFont.Dispose(); frame.Dispose(); }
+            if(disposing) { startMenu.Dispose(); tips.Dispose(); if(badgeFont!=null) badgeFont.Dispose(); shaded.Dispose(); frame.Dispose(); }
             base.Dispose(disposing);
         }
     }

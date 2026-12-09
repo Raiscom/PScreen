@@ -151,13 +151,14 @@
      </StackPanel></Border>
      <TextBlock Text="В редакторе" FontWeight="SemiBold" Margin="2,11,0,4"/>
      <Grid Margin="2,0,0,0" TextBlock.FontSize="13"><Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition Height="20"/><RowDefinition Height="20"/><RowDefinition Height="20"/><RowDefinition Height="20"/><RowDefinition Height="20"/><RowDefinition Height="20"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="19"/><RowDefinition Height="19"/><RowDefinition Height="19"/><RowDefinition Height="19"/><RowDefinition Height="19"/><RowDefinition Height="19"/><RowDefinition Height="19"/></Grid.RowDefinitions>
       <TextBlock Text="A L R O T N H P B" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Column="1" Text="Выбрать инструмент" Foreground="{StaticResource Muted}"/>
       <TextBlock Grid.Row="1" Text="Ctrl+Z, Ctrl+Y" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="1" Grid.Column="1" Text="Отменить и вернуть пометку" Foreground="{StaticResource Muted}"/>
       <TextBlock Grid.Row="2" Text="Shift при рисовании" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="2" Grid.Column="1" Text="Линия под углом 45°, квадрат, круг" Foreground="{StaticResource Muted}"/>
       <TextBlock Grid.Row="3" Text="Ctrl + перетаскивание" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="3" Grid.Column="1" Text="Переместить рамку мышью" Foreground="{StaticResource Muted}"/>
       <TextBlock Grid.Row="4" Text="Стрелки, Ctrl+стрелки" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="4" Grid.Column="1" Text="Сдвинуть рамку или изменить размер, с Shift — по 10 px" Foreground="{StaticResource Muted}"/>
       <TextBlock Grid.Row="5" Text="Двойной щелчок" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="5" Grid.Column="1" Text="Выделить весь экран мышью" Foreground="{StaticResource Muted}"/>
+      <TextBlock Grid.Row="6" Text="[ ], колесо мыши" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><TextBlock Grid.Row="6" Grid.Column="1" Text="Толщина линий и размер текста" Foreground="{StaticResource Muted}"/>
      </Grid>
     </StackPanel>
     <Grid Grid.Row="1" x:Name="HelpPage" Visibility="Collapsed">
@@ -180,7 +181,7 @@
          <TextBlock Style="{StaticResource ArticleHeading}" Text="1. Выделите то, что хотите показать"/>
          <TextBlock Style="{StaticResource ArticleText}" x:Name="HelpCapture"/>
          <TextBlock Style="{StaticResource ArticleHeading}" Text="2. Укажите на деталь"/>
-         <TextBlock Style="{StaticResource ArticleText}" Text="Стрелка уже выбрана. Зажмите левую кнопку у начала стрелки и отпустите её на нужной кнопке или строке. Для пояснения выберите «Текст», щёлкните рядом, введите подпись и нажмите Enter."/>
+         <TextBlock Style="{StaticResource ArticleText}" Text="Стрелка уже выбрана. Зажмите левую кнопку у начала стрелки и отпустите её на нужной кнопке или строке. Для пояснения выберите «Текст», щёлкните там, где должна начаться подпись, введите её и нажмите Enter. Текст сразу появляется на снимке в выбранном цвете и размере."/>
          <TextBlock Style="{StaticResource ArticleHeading}" Text="3. Вставьте результат в сообщение"/>
          <TextBlock Style="{StaticResource ArticleText}" x:Name="HelpCopy"/>
          <TextBlock Style="{StaticResource ArticleHeading}" Text="Когда нужен файл"/>
@@ -206,7 +207,7 @@
          <TextBlock Style="{StaticResource ArticleHeading}" Text="Выделить строку или закрыть личные данные"/>
          <TextBlock Style="{StaticResource ArticleText}" Text="Протяните маркер по строке. Текст останется виден под полупрозрачной заливкой. Пикселизация превращает фрагмент в крупные квадраты: так удобно приглушить лицо или фон. Пароли, номера карт и другие секреты закрывайте инструментом «Скрыть область»: в скопированном изображении и файле эта область будет залита чёрным, а мелкий текст под пикселизацией иногда удаётся разобрать."/>
          <TextBlock Style="{StaticResource ArticleHeading}" Text="Изменить цвет и исправить ошибку"/>
-         <TextBlock Style="{StaticResource ArticleText}" Text="Нажмите цветной кружок до нанесения следующей пометки. У маркера свой цвет. Чтобы убрать последний штрих, фигуру или подпись, нажмите Ctrl+Z либо изогнутую стрелку внизу панели. Ctrl+Y возвращает отменённое."/>
+         <TextBlock Style="{StaticResource ArticleText}" Text="Нажмите цветной кружок, чтобы выбрать цвет. У маркера свой цвет. Кнопка с точкой под кружком, клавиши [ и ] или колесо мыши меняют толщину линий и размер текста. PScreen запоминает цвета и размер для следующих снимков. Чтобы убрать последний штрих, фигуру или подпись, нажмите Ctrl+Z либо изогнутую стрелку внизу панели. Ctrl+Y возвращает отменённое."/>
          <TextBlock Style="{StaticResource ArticleHeading}" Text="Выбор инструмента с клавиатуры"/>
          <TextBlock Style="{StaticResource ArticleText}" Text="A — стрелка, L — линия, R — прямоугольник, O — овал, T — текст, N — метка с номером, H — маркер, P — пикселизация, B — чёрная плашка. Клавиши работают при любой раскладке."/>
         </StackPanel>

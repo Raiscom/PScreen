@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace PScreen
 {
-    internal enum Tool { Arrow, Line, Box, Oval, Text, Number, Highlight, Pixelate, Cover, Color, Undo, Redo, Menu, Copy, Save, Close }
+    internal enum Tool { Arrow, Line, Box, Oval, Text, Number, Highlight, Pixelate, Cover, Color, Size, Undo, Redo, Menu, Copy, Save, Close }
 
     internal sealed class Mark
     {
@@ -54,7 +54,7 @@ namespace PScreen
                         g.FillRectangle(Brushes.Black, rect.X, rect.Y, rect.Width+1, rect.Height+1);
                         break;
                     case Tool.Text:
-                        using (var font = new Font("Segoe UI", 6 * Size, FontStyle.Regular, GraphicsUnit.Pixel))
+                        using (var font = TextFont(Size))
                             g.DrawString(Caption, font, fill, A, StringFormat.GenericTypographic);
                         break;
                     case Tool.Number:
@@ -69,6 +69,15 @@ namespace PScreen
             }
         }
 
+        /// <summary>The font of a text mark; size is the mark size, the text is six times as tall.</summary>
+        public static Font TextFont(float size) { return new Font("Segoe UI", 6 * size, FontStyle.Regular, GraphicsUnit.Pixel); }
+
+        // The averaged cells of a pixelate mark: recomputed only when its area or size changes,
+        // so repainting the editor does not scale the frame again for every mark.
+        Bitmap cells;
+        Rectangle cellsArea;
+        int cellsSize;
+
         void Pixelate(Graphics g, Rectangle rect)
         {
             if (Source == null) return;
@@ -76,9 +85,12 @@ namespace PScreen
             if (area.Width < 1 || area.Height < 1) return;
             int cell = Math.Max(6, (int)Math.Round(Size * 3.4f));
             int w = Math.Max(1, (area.Width + cell/2) / cell), h = Math.Max(1, (area.Height + cell/2) / cell);
-            using (var small = new Bitmap(w, h, PixelFormat.Format32bppRgb))
+            if (cells == null || cellsArea != area || cellsSize != cell)
             {
-                using (var sg = Graphics.FromImage(small))
+                if (cells != null) cells.Dispose();
+                cells = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+                cellsArea = area; cellsSize = cell;
+                using (var sg = Graphics.FromImage(cells))
                 using (var wrap = new ImageAttributes())
                 {
                     // Average each cell of the original frame, then enlarge it without smoothing.
@@ -87,13 +99,13 @@ namespace PScreen
                     sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     sg.DrawImage(Source, new Rectangle(0, 0, w, h), area.X, area.Y, area.Width, area.Height, GraphicsUnit.Pixel, wrap);
                 }
-                var state = g.Save();
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.SmoothingMode = SmoothingMode.None;
-                g.DrawImage(small, area, 0, 0, w, h, GraphicsUnit.Pixel);
-                g.Restore(state);
             }
+            var state = g.Save();
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.SmoothingMode = SmoothingMode.None;
+            g.DrawImage(cells, area, 0, 0, w, h, GraphicsUnit.Pixel);
+            g.Restore(state);
         }
 
         public static Rectangle Bounds(Point a, Point b)
@@ -182,7 +194,7 @@ namespace PScreen
             return p;
         }
 
-        public static void Glyph(Graphics g, Tool tool, Rectangle box, Color color, Color ink)
+        public static void Glyph(Graphics g, Tool tool, Rectangle box, Color color, Color ink, int level = 1)
         {
             var state = g.Save();
             g.TranslateTransform(box.Left,box.Top);
@@ -217,6 +229,12 @@ namespace PScreen
                     case Tool.Color:
                         using (var fill = new SolidBrush(ink)) g.FillEllipse(fill,4,4,16,16);
                         g.DrawEllipse(p,4,4,16,16); break;
+                    case Tool.Size:
+                        // A dot as large as the chosen mark size, with the smallest and largest steps as rings.
+                        float d = 4 + level * 3.2f;
+                        g.DrawEllipse(p, 2.5f, 2.5f, 19, 19);
+                        using (var b = new SolidBrush(color)) g.FillEllipse(b, 12 - d/2, 12 - d/2, d, d);
+                        break;
                     case Tool.Undo: g.DrawLines(p,new[]{new Point(9,5),new Point(4,10),new Point(9,15)}); g.DrawBezier(p,4,10,14,9,20,9,20,18); break;
                     case Tool.Redo: g.DrawLines(p,new[]{new Point(15,5),new Point(20,10),new Point(15,15)}); g.DrawBezier(p,20,10,10,9,4,9,4,18); break;
                     case Tool.Copy: g.DrawRectangle(p,8,8,12,13); g.DrawLines(p,new[]{new Point(5,16),new Point(3,16),new Point(3,3),new Point(15,3),new Point(15,5)}); break;
@@ -235,6 +253,7 @@ namespace PScreen
         internal readonly Tool Kind;
         internal bool Chosen;
         internal Color Ink;
+        internal int Level;
         internal string Shortcut;
         bool hover;
         internal ToolButton(Tool kind, string name)
@@ -263,7 +282,7 @@ namespace PScreen
             bool label = Kind==Tool.Copy || Kind==Tool.Save;
             int icon=(int)Math.Round(Height*(label ? .47 : .59));
             int iconX=label ? (int)(Height*.31) : (Width-icon)/2;
-            Ui.Glyph(g,Kind,new Rectangle(iconX,(Height-icon)/2,icon,icon),fg,Ink);
+            Ui.Glyph(g,Kind,new Rectangle(iconX,(Height-icon)/2,icon,icon),fg,Ink,Level);
             if (!label) return;
             int x=iconX+icon+(int)(Height*.18);
             var tf=TextFormatFlags.NoPadding|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine;
