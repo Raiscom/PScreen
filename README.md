@@ -1,5 +1,7 @@
 # PScreen
 
+[![Windows 10 и 11](docs/badges/windows.svg)](https://github.com/Raiscom/PScreen/releases/latest) [![.NET Framework 4.x](docs/badges/dotnet.svg)](#сборка-из-исходников) [![Лицензия MIT](docs/badges/license.svg)](LICENSE)
+
 **Быстрые скриншоты с разметкой для Windows.** Нажмите Print Screen, выделите область, укажите стрелкой на нужное место и вставьте картинку в чат через Ctrl+V.
 
 ![Редактор PScreen: выделение, стрелка, нумерованные метки, маркер и пикселизация](docs/screenshots/editor.png)
